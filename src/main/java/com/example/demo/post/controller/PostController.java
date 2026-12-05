@@ -4,20 +4,15 @@ import com.example.demo.post.dto.PostCursor;
 import com.example.demo.post.dto.PostRequest;
 import com.example.demo.post.dto.PostResponse;
 import com.example.demo.post.dto.PostUpdateRequest;
-import com.example.demo.post.entity.Post;
 import com.example.demo.post.service.PostService;
 import com.example.demo.utils.dto.CursorPage;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.data.web.PagedModel;
-import org.springframework.data.web.PagedResourcesAssembler;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,7 +58,7 @@ public class PostController {
         return ResponseEntity.noContent().build();
     }
     /*
-        Posts with cursor pagination, its more quicker than spring pagination, because it uses indexes on DB.
+        Posts with cursor pagination, it's quicker than spring pagination, because it uses indexes on DB.
      */
     @GetMapping("/recentpostscursor")
     public ResponseEntity<CursorPage<PostResponse, PostCursor>> findAllOffset(

@@ -2,6 +2,7 @@ package com.example.demo.testcontainers;
 
 import com.example.demo.PostgreDbTestsConfiguration;
 import com.example.demo.security.JwtService;
+import com.example.demo.user.entity.Role;
 import com.example.demo.user.entity.User;
 import org.flywaydb.core.Flyway;
 import org.json.JSONArray;
@@ -60,13 +61,31 @@ public abstract class AbstractIntegrationTest {
 
     /** Real token from JwtService, so the request goes through JwtAuthenticationFilter like a client's would. */
     protected String bearerFor(long userId) {
+        return bearerFor(userId, Role.USER);
+    }
+
+    protected String bearerFor(long userId, Role role) {
         User user = new User();
         user.setId(userId);
+        user.setRole(role);
         return "Bearer " + jwtService.generateToken(user);
     }
 
+    protected long insertAdmin(String email) {
+        long id = insertUser(email);
+        jdbcClient.sql("UPDATE users SET role = 'ADMIN' WHERE id = :id").param("id", id).update();
+        return id;
+    }
+
     protected RequestPostProcessor asUser(long userId) {
-        String header = bearerFor(userId);
+        return withAuthorization(bearerFor(userId));
+    }
+
+    protected RequestPostProcessor asAdmin(long userId) {
+        return withAuthorization(bearerFor(userId, Role.ADMIN));
+    }
+
+    private static RequestPostProcessor withAuthorization(String header) {
         return request -> {
             request.addHeader(HttpHeaders.AUTHORIZATION, header);
             return request;

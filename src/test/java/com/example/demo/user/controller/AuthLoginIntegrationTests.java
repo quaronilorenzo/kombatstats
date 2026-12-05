@@ -86,7 +86,7 @@ public class AuthLoginIntegrationTests extends AbstractIntegrationTest {
 
             Map<String, Object> body = JsonPath.read(result.getResponse().getContentAsString(), "$");
             assertThat(body).as("response fields").containsOnlyKeys("accessToken");
-            assertThat(jwtService.extractUserId(accessToken(result))).isEqualTo(id);
+            assertThat(jwtService.extractAuthenticatedUser(accessToken(result)).id()).isEqualTo(id);
         }
 
         @Test
@@ -103,7 +103,7 @@ public class AuthLoginIntegrationTests extends AbstractIntegrationTest {
 
             String token = accessToken(login(loginJson(email, password)).andExpect(status().isOk()).andReturn());
 
-            mockMvc.perform(MockMvcRequestBuilders.get("/users/allusers")
+            mockMvc.perform(MockMvcRequestBuilders.get("/users/me")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                     .andExpect(status().isOk());
         }

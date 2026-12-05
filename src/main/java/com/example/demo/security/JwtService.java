@@ -1,5 +1,6 @@
 package com.example.demo.security;
 
+import com.example.demo.user.entity.Role;
 import com.example.demo.user.entity.User;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
@@ -37,13 +38,20 @@ public class JwtService {
     }
 
     // Verify jwt firm and return userId
-    public Long extractUserId(String token){
-        return Long.valueOf(Jwts.parser()
-            .verifyWith(jwtKey)
-            .build()
-            .parseSignedClaims(token)
-            .getPayload()
-            .getSubject());
-    }
 
+    public AuthenticatedUser extractAuthenticatedUser(String token){
+        Long userId = Long.valueOf(Jwts.parser()
+                .verifyWith(jwtKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload()
+                .getSubject());
+        String roleName = Jwts.parser()
+                .verifyWith(jwtKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload()
+                .get("Role").toString();
+        return new AuthenticatedUser(userId,Role.valueOf(roleName));
+    }
 }

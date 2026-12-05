@@ -15,6 +15,8 @@ import com.example.demo.usersport.exceptions.DuplicatedUserSportException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.*;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.WebRequest;
@@ -149,6 +151,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "a valid token is required to access this resource");
         problem.setTitle(UserErrors.unauthenticatedMessage);
         problem.setType(URI.create(UserErrors.unauthenticatedUri));
+        return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
+                HttpStatusCode.valueOf(problem.getStatus()), request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<Object> handleAuthentication(AuthenticationException ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED,
+                "a valid token is required to access this resource");
+        problem.setTitle(UserErrors.unauthenticatedMessage);
+        problem.setType(URI.create(UserErrors.unauthenticatedUri));
+        return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
+                HttpStatusCode.valueOf(problem.getStatus()), request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN,
+                "you do not have permission to access this resource");
+        problem.setTitle(UserErrors.accessDeniedMessage);
+        problem.setType(URI.create(UserErrors.accessDeniedUri));
         return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
                 HttpStatusCode.valueOf(problem.getStatus()), request);
     }

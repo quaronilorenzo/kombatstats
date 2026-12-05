@@ -2,6 +2,7 @@ package com.example.demo.security;
 
 import com.example.demo.testcontainers.AbstractIntegrationTest;
 import com.example.demo.testcontainers.JsonPathMock;
+import com.example.demo.user.costants.UserErrors;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.io.Encoders;
@@ -32,7 +33,9 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class JwtAuthenticationIntegrationTests extends AbstractIntegrationTest {
@@ -42,7 +45,7 @@ public class JwtAuthenticationIntegrationTests extends AbstractIntegrationTest {
     @Value("${app.jwt.secret}")
     private String secret;
 
-    private static final String PROTECTED_URL = "/users/allusers";
+    private static final String PROTECTED_URL = "/users/me";
 
     private long userId;
 
@@ -95,7 +98,13 @@ public class JwtAuthenticationIntegrationTests extends AbstractIntegrationTest {
         @MethodSource("com.example.demo.security.JwtAuthenticationIntegrationTests#protectedRoutes")
         @DisplayName("401 - protected route without token")
         void shouldReturn401_whenProtectedRouteHasNoToken(String route, Supplier<MockHttpServletRequestBuilder> request) throws Exception {
-            mockMvc.perform(request.get()).andExpect(status().isUnauthorized());
+            mockMvc.perform(request.get())
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(401))
+                    .andExpect(jsonPath("$.title").value(UserErrors.unauthenticatedMessage))
+                    .andExpect(jsonPath("$.type").value(UserErrors.unauthenticatedUri))
+                    .andExpect(jsonPath("$.detail").value("a valid token is required to access this resource"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -152,6 +161,46 @@ public class JwtAuthenticationIntegrationTests extends AbstractIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{"))
                     .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Nested
+    @DisplayName("401 body is a ProblemDetail")
+    class UnauthorizedBody {
+
+        @ParameterizedTest(name = "Authorization=\"{0}\"")
+        @ValueSource(strings = {"Bearer not.a.token", "Bearer ", "Basic abc", "Token xyz"})
+        @DisplayName("invalid or non-Bearer header: same ProblemDetail as a missing token")
+        void shouldReturnProblemDetail_whenTokenIsInvalid(String authorization) throws Exception {
+            getProtected(authorization)
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.title").value(UserErrors.unauthenticatedMessage))
+                    .andExpect(jsonPath("$.instance").value(PROTECTED_URL));
+        }
+
+        @Test
+        @DisplayName("unknown path without token: 401 ProblemDetail, the path stays hidden")
+        void shouldReturnProblemDetail_whenUnknownPathHasNoToken() throws Exception {
+            mockMvc.perform(MockMvcRequestBuilders.get("/does/not/exist"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(401));
+        }
+
+        @Test
+        @DisplayName("expired token: 401 ProblemDetail")
+        void shouldReturnProblemDetail_whenTokenIsExpired() throws Exception {
+            String token = Jwts.builder().subject(String.valueOf(userId)).claim("Role", "USER")
+                    .issuedAt(inMinutes(-30))
+                    .expiration(inMinutes(-1))
+                    .signWith(key())
+                    .compact();
+
+            getProtected("Bearer " + token)
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.title").value(UserErrors.unauthenticatedMessage));
         }
     }
 
@@ -268,6 +317,24 @@ public class JwtAuthenticationIntegrationTests extends AbstractIntegrationTest {
         @DisplayName("401, not 500 - validly signed but no sub")
         void shouldReturn401_whenSubjectIsMissing() throws Exception {
             String token = Jwts.builder().expiration(inMinutes(10)).signWith(key()).compact();
+
+            getProtected("Bearer " + token).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("401, not 500 - validly signed but no Role claim")
+        void shouldReturn401_whenRoleIsMissing() throws Exception {
+            String token = Jwts.builder().subject(String.valueOf(userId)).expiration(inMinutes(10)).signWith(key()).compact();
+
+            getProtected("Bearer " + token).andExpect(status().isUnauthorized());
+        }
+
+        @ParameterizedTest(name = "Role=\"{0}\"")
+        @ValueSource(strings = {"SUPERUSER", "admin"})
+        @DisplayName("401, not 500 - validly signed but unknown Role")
+        void shouldReturn401_whenRoleIsUnknown(String role) throws Exception {
+            String token = Jwts.builder().subject(String.valueOf(userId)).claim("Role", role)
+                    .expiration(inMinutes(10)).signWith(key()).compact();
 
             getProtected("Bearer " + token).andExpect(status().isUnauthorized());
         }

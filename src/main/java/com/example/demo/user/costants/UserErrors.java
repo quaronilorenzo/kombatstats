@@ -25,4 +25,7 @@ public interface UserErrors {
 
     String unauthenticatedUri = "http://localhost:8080/errors/unauthenticated";
     String unauthenticatedMessage = "Authentication required";
+
+    String accessDeniedUri = "http://localhost:8080/errors/access-denied";
+    String accessDeniedMessage = "Access denied";
 }

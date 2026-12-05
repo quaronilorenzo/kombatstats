@@ -17,7 +17,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -323,31 +325,78 @@ public class UserControllerIntegrationTests extends AbstractIntegrationTest {
     @DisplayName("GET /users/allusers")
     class GetAllUsers {
 
-        @Test
-        @DisplayName("200 - only the caller exists: list of one")
-        void shouldReturn200WithOnlyTheCaller_whenNoOtherUsersExist() throws Exception {
-            // With authentication required the list can no longer be empty: the caller is always there.
-            User caller = createUserViaApi(JsonPathMock.VALID_USER_REQUEST_JSON_PATH);
+        private User createAdminViaApi(String jsonClasspath) throws Exception {
+            User user = createUserViaApi(jsonClasspath);
+            jdbcClient.sql("UPDATE users SET role = 'ADMIN' WHERE id = :id").param("id", user.getId()).update();
+            return user;
+        }
 
-            mockMvc.perform(MockMvcRequestBuilders.get("/users/allusers").with(asUser(caller.getId())).accept(MediaType.APPLICATION_JSON))
+        private ResultActions getAllUsers(RequestPostProcessor caller) throws Exception {
+            MockHttpServletRequestBuilder request = MockMvcRequestBuilders.get("/users/allusers").accept(MediaType.APPLICATION_JSON);
+            if (caller != null) {
+                request.with(caller);
+            }
+            return mockMvc.perform(request);
+        }
+
+        @Test
+        @DisplayName("200 - admin is the only user: list of one, with role ADMIN")
+        void shouldReturn200WithOnlyTheAdmin_whenNoOtherUsersExist() throws Exception {
+            User admin = createAdminViaApi(JsonPathMock.VALID_USER_REQUEST_JSON_PATH);
+
+            getAllUsers(asAdmin(admin.getId()))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$").isArray())
                     .andExpect(jsonPath("$", hasSize(1)))
-                    .andExpect(jsonPath("$[0].id").value(caller.getId()));
+                    .andExpect(jsonPath("$[0].id").value(admin.getId()))
+                    .andExpect(jsonPath("$[0].role").value("ADMIN"));
         }
 
         @Test
-        @DisplayName("200 - returns every created user")
-        void shouldReturn200WithAllUsers_whenUsersExist() throws Exception {
-            User caller = createUserViaApi(JsonPathMock.VALID_USER_REQUEST_JSON_PATH);
+        @DisplayName("200 - admin sees every user, USERs included")
+        void shouldReturn200WithAllUsers_whenCallerIsAdmin() throws Exception {
+            User admin = createAdminViaApi(JsonPathMock.VALID_USER_REQUEST_JSON_PATH);
             createUserViaApi(JsonPathMock.SECOND_VALID_USER_REQUEST_JSON_PATH);
 
-            mockMvc.perform(MockMvcRequestBuilders.get("/users/allusers").with(asUser(caller.getId())).accept(MediaType.APPLICATION_JSON))
+            getAllUsers(asAdmin(admin.getId()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(2)))
                     .andExpect(jsonPath("$[*].firstName", containsInAnyOrder("Lorenzo", "Marco")))
+                    .andExpect(jsonPath("$[*].role", containsInAnyOrder("ADMIN", "USER")))
                     .andExpect(jsonPath("$[0].email").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("403 - caller is a USER: ProblemDetail, no user data in the body")
+        void shouldReturn403_whenCallerIsUser() throws Exception {
+            User caller = createUserViaApi(JsonPathMock.VALID_USER_REQUEST_JSON_PATH);
+
+            getAllUsers(asUser(caller.getId()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().contentType(PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(403))
+                    .andExpect(jsonPath("$.title").value(UserErrors.accessDeniedMessage))
+                    .andExpect(jsonPath("$.type").value(UserErrors.accessDeniedUri))
+                    .andExpect(jsonPath("$.detail").value("you do not have permission to access this resource"))
+                    .andExpect(jsonPath("$[0]").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("403 - promoted to ADMIN in the DB but still using a USER token: role comes from the token")
+        void shouldReturn403_whenPromotedButTokenStillSaysUser() throws Exception {
+            User caller = createAdminViaApi(JsonPathMock.VALID_USER_REQUEST_JSON_PATH);
+
+            getAllUsers(asUser(caller.getId()))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("401 - no token: authentication is checked before the role")
+        void shouldReturn401_whenNoToken() throws Exception {
+            createAdminViaApi(JsonPathMock.VALID_USER_REQUEST_JSON_PATH);
+
+            getAllUsers(null).andExpect(status().isUnauthorized());
         }
     }
 

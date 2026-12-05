@@ -15,6 +15,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.context.request.WebRequest;
@@ -236,6 +238,34 @@ class GlobalExceptionHandlerTests {
                 () -> assertEquals(UserErrors.unauthenticatedMessage, problem.getTitle()),
                 () -> assertEquals("a valid token is required to access this resource", problem.getDetail()),
                 () -> assertEquals(URI.create(UserErrors.unauthenticatedUri), problem.getType())
+        );
+    }
+
+    @Test
+    void handleAuthentication_shouldReturnUnauthorizedProblemDetail() {
+        ResponseEntity<Object> response = globalExceptionHandler.handleAuthentication(
+                new InsufficientAuthenticationException("Full authentication is required"), webRequest);
+        ProblemDetail problem = (ProblemDetail) response.getBody();
+
+        assertAll(
+                () -> assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode()),
+                () -> assertEquals(UserErrors.unauthenticatedMessage, problem.getTitle()),
+                () -> assertEquals("a valid token is required to access this resource", problem.getDetail()),
+                () -> assertEquals(URI.create(UserErrors.unauthenticatedUri), problem.getType())
+        );
+    }
+
+    @Test
+    void handleAccessDenied_shouldReturnForbiddenWithoutLeakingTheExceptionMessage() {
+        ResponseEntity<Object> response = globalExceptionHandler.handleAccessDenied(
+                new AccessDeniedException("Access Denied"), webRequest);
+        ProblemDetail problem = (ProblemDetail) response.getBody();
+
+        assertAll(
+                () -> assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode()),
+                () -> assertEquals(UserErrors.accessDeniedMessage, problem.getTitle()),
+                () -> assertEquals("you do not have permission to access this resource", problem.getDetail()),
+                () -> assertEquals(URI.create(UserErrors.accessDeniedUri), problem.getType())
         );
     }
 

@@ -1,5 +1,6 @@
 package com.example.demo.security;
 
+import com.example.demo.user.entity.Role;
 import com.example.demo.user.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -59,24 +60,36 @@ class JwtServiceTest {
     class GenerateToken {
 
         @Test
-        @DisplayName("round trip: the id put in is the id read back")
-        void shouldReturnSameUserId_whenTokenIsReadBack() {
+        @DisplayName("round trip: id and default role USER are read back")
+        void shouldReturnSameUserIdAndRole_whenTokenIsReadBack() {
             String token = jwtService.generateToken(userWithId(42L));
 
-            assertThat(jwtService.extractUserId(token)).isEqualTo(42L);
+            assertThat(jwtService.extractAuthenticatedUser(token)).isEqualTo(new AuthenticatedUser(42L, Role.USER));
         }
 
         @Test
-        @DisplayName("payload carries only sub, iat and exp: no personal data")
-        void shouldContainOnlySubIatExp() {
+        @DisplayName("round trip: role ADMIN is read back")
+        void shouldReturnAdminRole_whenUserIsAdmin() {
+            User admin = userWithId(1L);
+            admin.setRole(Role.ADMIN);
+
+            AuthenticatedUser read = jwtService.extractAuthenticatedUser(jwtService.generateToken(admin));
+
+            assertThat(read).isEqualTo(new AuthenticatedUser(1L, Role.ADMIN));
+        }
+
+        @Test
+        @DisplayName("payload carries only sub, Role, iat and exp: no personal data")
+        void shouldContainOnlySubRoleIatExp() {
             User user = userWithId(7L);
             user.setEmail("someone@example.com");
             user.setFirstName("Some");
 
             Claims claims = parse(jwtService.generateToken(user)).getPayload();
 
-            assertThat(claims.keySet()).containsExactlyInAnyOrder("sub", "iat", "exp");
+            assertThat(claims.keySet()).containsExactlyInAnyOrder("sub", "Role", "iat", "exp");
             assertThat(claims.getSubject()).isEqualTo("7");
+            assertThat(claims.get("Role")).isEqualTo("USER");
         }
 
         @Test
@@ -99,7 +112,7 @@ class JwtServiceTest {
     }
 
     @Nested
-    @DisplayName("extractUserId - rejected tokens")
+    @DisplayName("extractAuthenticatedUser - rejected tokens")
     class RejectedTokens {
 
         @Test
@@ -109,7 +122,7 @@ class JwtServiceTest {
             String forgedPayload = base64Url("{\"sub\":\"2\",\"exp\":" + (Instant.now().getEpochSecond() + 600) + "}");
             String tampered = parts[0] + "." + forgedPayload + "." + parts[2];
 
-            assertThatThrownBy(() -> jwtService.extractUserId(tampered)).isInstanceOf(JwtException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(tampered)).isInstanceOf(JwtException.class);
         }
 
         @Test
@@ -121,7 +134,7 @@ class JwtServiceTest {
             char replacement = token.charAt(signatureStart) == 'A' ? 'B' : 'A';
             String tampered = token.substring(0, signatureStart) + replacement + token.substring(signatureStart + 1);
 
-            assertThatThrownBy(() -> jwtService.extractUserId(tampered)).isInstanceOf(JwtException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(tampered)).isInstanceOf(JwtException.class);
         }
 
         @Test
@@ -129,7 +142,7 @@ class JwtServiceTest {
         void shouldReject_whenSignedWithAnotherKey() {
             String foreign = new JwtService(EXPIRATION_MINUTES, OTHER_SECRET).generateToken(userWithId(1L));
 
-            assertThatThrownBy(() -> jwtService.extractUserId(foreign)).isInstanceOf(JwtException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(foreign)).isInstanceOf(JwtException.class);
         }
 
         @Test
@@ -141,7 +154,7 @@ class JwtServiceTest {
                     .signWith(key)
                     .compact();
 
-            assertThatThrownBy(() -> jwtService.extractUserId(expired)).isInstanceOf(ExpiredJwtException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(expired)).isInstanceOf(ExpiredJwtException.class);
         }
 
         @Test
@@ -149,14 +162,14 @@ class JwtServiceTest {
         void shouldReject_whenTokenIsUnsigned() {
             String unsigned = Jwts.builder().subject("1").expiration(inMinutes(10)).compact();
 
-            assertThatThrownBy(() -> jwtService.extractUserId(unsigned)).isInstanceOf(JwtException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(unsigned)).isInstanceOf(JwtException.class);
         }
 
         @ParameterizedTest(name = "\"{0}\"")
         @ValueSource(strings = {"not-a-jwt", "abc.def.ghi", "a.b", "...."})
         @DisplayName("string that is not a JWT")
         void shouldReject_whenTokenIsMalformed(String token) {
-            assertThatThrownBy(() -> jwtService.extractUserId(token)).isInstanceOf(JwtException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(token)).isInstanceOf(JwtException.class);
         }
 
         @ParameterizedTest(name = "\"{0}\"")
@@ -164,7 +177,7 @@ class JwtServiceTest {
         @ValueSource(strings = {"   "})
         @DisplayName("null, empty or blank: IllegalArgumentException, which the filter catches")
         void shouldThrowIllegalArgument_whenTokenIsMissing(String token) {
-            assertThatThrownBy(() -> jwtService.extractUserId(token)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(token)).isInstanceOf(IllegalArgumentException.class);
         }
 
         @ParameterizedTest(name = "sub=\"{0}\"")
@@ -173,7 +186,24 @@ class JwtServiceTest {
         void shouldThrowIllegalArgument_whenSubjectIsNotALong(String subject) {
             String token = Jwts.builder().subject(subject).expiration(inMinutes(10)).signWith(key).compact();
 
-            assertThatThrownBy(() -> jwtService.extractUserId(token)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(token)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("validly signed but no Role claim: IllegalArgumentException, which the filter catches")
+        void shouldThrowIllegalArgument_whenRoleIsMissing() {
+            String token = Jwts.builder().subject("1").expiration(inMinutes(10)).signWith(key).compact();
+
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(token)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @ParameterizedTest(name = "Role=\"{0}\"")
+        @ValueSource(strings = {"SUPERUSER", "admin", ""})
+        @DisplayName("validly signed but Role is not a known role: IllegalArgumentException, which the filter catches")
+        void shouldThrowIllegalArgument_whenRoleIsUnknown(String role) {
+            String token = Jwts.builder().subject("1").claim("Role", role).expiration(inMinutes(10)).signWith(key).compact();
+
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(token)).isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
@@ -181,7 +211,7 @@ class JwtServiceTest {
         void shouldThrowIllegalArgument_whenSubjectIsMissing() {
             String token = Jwts.builder().expiration(inMinutes(10)).signWith(key).compact();
 
-            assertThatThrownBy(() -> jwtService.extractUserId(token)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(token)).isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
@@ -194,7 +224,7 @@ class JwtServiceTest {
         void shouldReject_whenExpirationIsMissing() {
             String token = Jwts.builder().subject("1").signWith(key).compact();
 
-            assertThatThrownBy(() -> jwtService.extractUserId(token)).isInstanceOf(JwtException.class);
+            assertThatThrownBy(() -> jwtService.extractAuthenticatedUser(token)).isInstanceOf(JwtException.class);
         }
     }
 
