@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 @Service
 public class PostService {
@@ -76,25 +75,27 @@ public class PostService {
 
     @Transactional
     public PostResponse updatePost(PostUpdateRequest postUpdateRequest, Long authorId){
-        Optional<Post> post = postRepository.findById(postUpdateRequest.id());
-        if(post.isEmpty()){
-            throw new PostNotFoundException("Post does not exists");
-        } else if ( !Objects.equals(post.get().getAuthor().getId(), authorId)) {
-            throw new NotPostAuthorException(post.get().getId());
+        Post post = getPostById(postUpdateRequest.id());
+        if (!Objects.equals(post.getAuthor().getId(), authorId)) {
+            throw new NotPostAuthorException(post.getId());
         }
         if(postUpdateRequest.title() != null){
-            post.get().setTitle(postUpdateRequest.title());
+            post.setTitle(postUpdateRequest.title());
         }
         if(postUpdateRequest.content() != null){
-            post.get().setContent(postUpdateRequest.content());
+            post.setContent(postUpdateRequest.content());
         }
-        return postMapper.postToPostResponse(postRepository.save((post.get())));
+        return postMapper.postToPostResponse(postRepository.save(post));
+    }
+
+    public Post getPostById(Long postId) {
+        return postRepository.findById(postId)
+                .orElseThrow(() -> new PostNotFoundException("Post " + postId + " does not exist"));
     }
 
     @Transactional
     public void deletePost(Long postId, Long authorId){
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new PostNotFoundException("Post " + postId + " does not exist"));
+        Post post = getPostById(postId);
         if (!Objects.equals(post.getAuthor().getId(), authorId)) {
             throw new NotPostAuthorException(postId);
         }
