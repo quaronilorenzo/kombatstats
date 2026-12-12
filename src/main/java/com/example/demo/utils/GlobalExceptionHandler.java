@@ -1,5 +1,8 @@
 package com.example.demo.utils;
 
+import com.example.demo.comment.costants.CommentErrors;
+import com.example.demo.comment.exceptions.CommentNotFoundException;
+import com.example.demo.comment.exceptions.ParentCommentPostMismatchException;
 import com.example.demo.post.costants.PostErrors;
 import com.example.demo.post.exceptions.DuplicatedPostException;
 import com.example.demo.post.exceptions.NotPostAuthorException;
@@ -120,6 +123,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle(PostErrors.postNotFoundMessage);
         problem.setType(URI.create(PostErrors.postNotFoundUri));
+        return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
+                HttpStatusCode.valueOf(problem.getStatus()), request);
+    }
+
+    @ExceptionHandler(CommentNotFoundException.class)
+    public ResponseEntity<Object> handleCommentNotFound(CommentNotFoundException ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle(CommentErrors.commentNotFoundMessage);
+        problem.setType(URI.create(CommentErrors.commentNotFoundUri));
+        return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
+                HttpStatusCode.valueOf(problem.getStatus()), request);
+    }
+
+    @ExceptionHandler(ParentCommentPostMismatchException.class)
+    public ResponseEntity<Object> handleParentCommentPostMismatch(ParentCommentPostMismatchException ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle(CommentErrors.parentCommentPostMismatchMessage);
+        problem.setType(URI.create(CommentErrors.parentCommentPostMismatchUri));
         return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
                 HttpStatusCode.valueOf(problem.getStatus()), request);
     }
