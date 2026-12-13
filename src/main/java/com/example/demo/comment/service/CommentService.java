@@ -2,22 +2,22 @@ package com.example.demo.comment.service;
 
 import com.example.demo.comment.dto.CommentRequest;
 import com.example.demo.comment.dto.CommentResponse;
+import com.example.demo.comment.dto.CommentTreeResponse;
 import com.example.demo.comment.dto.mapper.CommentMapper;
 import com.example.demo.comment.entity.Comment;
 import com.example.demo.comment.exceptions.CommentNotFoundException;
 import com.example.demo.comment.exceptions.ParentCommentPostMismatchException;
 import com.example.demo.comment.repository.CommentRepository;
-import com.example.demo.post.dto.PostRequest;
 import com.example.demo.post.entity.Post;
 import com.example.demo.post.service.PostService;
 import com.example.demo.user.entity.User;
 import com.example.demo.user.service.UserService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.sun.source.doctree.CommentTree;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @Service
@@ -58,6 +58,35 @@ public class CommentService {
 
         return commentMapper.commentToCommentResponse(commentRepository.save(comment));
     }
+
+    public List<CommentTreeResponse> getCommentTreeByPostId(long postId){
+        commentRepository.findByPostIdOrderByCreatedAtAsc(postId);
+    }
+
+    private CommentTreeResponse convertListToCommentTree(List<Comment> rawComments){
+        List<CommentTreeResponse> comments = new ArrayList<>();
+        // Roots
+        List<Comment> roots = new ArrayList<>();
+        for(Comment comment : rawComments){
+            if(comment.getParent() == null){
+                roots.add(comment);
+                rawComments.remove(comment); // si può fare?
+            }
+        }
+        for(Comment root : roots){
+            nestedMethod(root, rawComments);
+        }
+
+    }
+
+    private List<CommentTreeResponse> nestedMethod(Comment root, List<Comment> rawComments){
+        for(Comment comment : rawComments){
+            if(Objects.equals(root.getId(), comment.getParent().getId())){
+
+            }
+        }
+    }
+
 
 
 }
