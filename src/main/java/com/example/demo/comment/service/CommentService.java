@@ -12,13 +12,14 @@ import com.example.demo.post.entity.Post;
 import com.example.demo.post.service.PostService;
 import com.example.demo.user.entity.User;
 import com.example.demo.user.service.UserService;
-import com.sun.source.doctree.CommentTree;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 public class CommentService {
@@ -60,31 +61,39 @@ public class CommentService {
     }
 
     public List<CommentTreeResponse> getCommentTreeByPostId(long postId){
-        commentRepository.findByPostIdOrderByCreatedAtAsc(postId);
-    }
-
-    private CommentTreeResponse convertListToCommentTree(List<Comment> rawComments){
-        List<CommentTreeResponse> comments = new ArrayList<>();
-        // Roots
-        List<Comment> roots = new ArrayList<>();
-        for(Comment comment : rawComments){
-            if(comment.getParent() == null){
-                roots.add(comment);
-                rawComments.remove(comment); // si può fare?
-            }
-        }
+        postService.getPostById(postId);
+        List<Comment> rawComments = commentRepository.findByPostIdOrderByCreatedAtAscIdAsc(postId);
+        List<Comment> roots = getRoots(rawComments);
+        List<Comment> childrens = getChildrens(rawComments);
+        Map<Long, List<Comment>> childrenByParentId = childrens.stream().collect(Collectors.groupingBy(children -> {
+             return children.getParent().getId();
+        }));
+        List<CommentTreeResponse> nodes = new ArrayList<>();
         for(Comment root : roots){
-            nestedMethod(root, rawComments);
+            nodes.add(buildNode(root, childrenByParentId));
         }
-
+        return nodes;
     }
 
-    private List<CommentTreeResponse> nestedMethod(Comment root, List<Comment> rawComments){
-        for(Comment comment : rawComments){
-            if(Objects.equals(root.getId(), comment.getParent().getId())){
-
-            }
+    private CommentTreeResponse buildNode(Comment comment, Map<Long, List<Comment>> childrenByParentId){
+        List<CommentTreeResponse> childNodes = new ArrayList<>();
+        List<Comment> replies = childrenByParentId.getOrDefault(comment.getId(), List.of());
+        for(Comment reply : replies){
+            childNodes.add(buildNode(reply, childrenByParentId));
         }
+        return commentMapper.commentToCommentTreeResponse(comment, childNodes);
+    }
+
+    private List<Comment> getRoots(List<Comment> rawComments){
+        return rawComments.stream().filter(comment -> {
+            return comment.getParent() == null;
+        }).toList();
+    }
+
+    private List<Comment> getChildrens(List<Comment> rawComments){
+        return rawComments.stream().filter(comment -> {
+            return comment.getParent() != null;
+        }).toList();
     }
 
 
