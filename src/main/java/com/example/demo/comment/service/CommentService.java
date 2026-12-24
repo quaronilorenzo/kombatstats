@@ -62,7 +62,12 @@ public class CommentService {
 
     public List<CommentTreeResponse> getCommentTreeByPostId(long postId){
         postService.getPostById(postId);
-        List<Comment> rawComments = commentRepository.findByPostIdOrderByCreatedAtAscIdAsc(postId);
+        List<Comment> rawComments = commentRepository.findCommentTreeByPostId(postId);
+        for(Comment comment : rawComments){
+            System.out.println(comment.getId());
+        }
+
+        System.out.println("ciao");
         List<Comment> roots = getRoots(rawComments);
         List<Comment> childrens = getChildrens(rawComments);
         Map<Long, List<Comment>> childrenByParentId = childrens.stream().collect(Collectors.groupingBy(children -> {
