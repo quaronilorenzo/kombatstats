@@ -7,7 +7,6 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.List;
 
 public interface CommentRepository extends JpaRepository<Comment, Long> {
-    //List<Comment> findByPostIdOrderByCreatedAtAscIdAsc(long postId);
     @Query(value = """
             WITH RECURSIVE hierarchy AS (
                     SELECT comments.id, comments.post_id, comments.author_id, comments.parent_comment_id, comments.body, comments.created_at
@@ -21,6 +20,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
                     WHERE comments.post_id = :postId
             )
             SELECT * FROM Hierarchy
+            ORDER BY created_at, id
        \s""", nativeQuery = true)
     List<Comment> findCommentTreeByPostId(long postId);
 
