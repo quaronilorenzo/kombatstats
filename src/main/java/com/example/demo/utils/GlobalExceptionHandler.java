@@ -7,6 +7,8 @@ import com.example.demo.post.costants.PostErrors;
 import com.example.demo.post.exceptions.DuplicatedPostException;
 import com.example.demo.post.exceptions.NotPostAuthorException;
 import com.example.demo.post.exceptions.PostNotFoundException;
+import com.example.demo.postlike.costants.PostLikeErrors;
+import com.example.demo.postlike.exceptions.PostAlreadyLikedException;
 import com.example.demo.sport.exceptions.SportNotFoundException;
 import com.example.demo.user.costants.UserErrors;
 import com.example.demo.user.exceptions.DuplicatedUserException;
@@ -141,6 +143,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle(CommentErrors.parentCommentPostMismatchMessage);
         problem.setType(URI.create(CommentErrors.parentCommentPostMismatchUri));
+        return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
+                HttpStatusCode.valueOf(problem.getStatus()), request);
+    }
+
+    @ExceptionHandler(PostAlreadyLikedException.class)
+    public ResponseEntity<Object> handlePostAlreadyLiked(PostAlreadyLikedException ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle(PostLikeErrors.postAlreadyLikedMessage);
+        problem.setType(URI.create(PostLikeErrors.postAlreadyLikedUri));
         return super.handleExceptionInternal(ex, problem, new HttpHeaders(),
                 HttpStatusCode.valueOf(problem.getStatus()), request);
     }
