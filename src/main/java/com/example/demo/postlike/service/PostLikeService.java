@@ -37,4 +37,11 @@ public class PostLikeService {
             postLikeRepository.save(new PostLike(post, user));
         }
     }
+
+    @Transactional
+    public void unlikePost(Long postId, Long userId) {
+        postService.getPostById(postId);
+        userService.getUserById(userId);
+        postLikeRepository.deleteByPostIdAndUserId(postId, userId);
+    }
 }
