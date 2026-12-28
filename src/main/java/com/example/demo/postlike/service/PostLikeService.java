@@ -1,8 +1,6 @@
 package com.example.demo.postlike.service;
 
 import com.example.demo.post.entity.Post;
-import com.example.demo.post.exceptions.NotPostAuthorException;
-import com.example.demo.post.exceptions.PostNotFoundException;
 import com.example.demo.post.service.PostService;
 import com.example.demo.postlike.dto.PostLikeRequest;
 import com.example.demo.postlike.entity.PostLike;
