@@ -94,6 +94,16 @@ public class PostService {
     }
 
     @Transactional
+    public void incrementLikeCount(Long postId) {
+        postRepository.incrementLikeCount(postId);
+    }
+
+    @Transactional
+    public void decrementLikeCount(Long postId) {
+        postRepository.decrementLikeCount(postId);
+    }
+
+    @Transactional
     public void deletePost(Long postId, Long authorId){
         Post post = getPostById(postId);
         if (!Objects.equals(post.getAuthor().getId(), authorId)) {

@@ -34,6 +34,9 @@ public class Post {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "like_count", nullable = false, insertable = false, updatable = false)
+    private long likeCount;
+
     public Post() {}
 
     public Post(User author, String title, String content) {
@@ -76,5 +79,9 @@ public class Post {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public long getLikeCount() {
+        return likeCount;
     }
 }

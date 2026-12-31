@@ -1,11 +1,8 @@
 package com.example.demo.postlike.service;
 
-import com.example.demo.post.entity.Post;
 import com.example.demo.post.service.PostService;
 import com.example.demo.postlike.dto.PostLikeRequest;
-import com.example.demo.postlike.entity.PostLike;
 import com.example.demo.postlike.repository.PostLikeRepository;
-import com.example.demo.user.entity.User;
 import com.example.demo.user.service.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,10 +28,10 @@ public class PostLikeService {
     // with a 409 even though the like the client wanted is already in place.
     @Transactional
     public void addLike(PostLikeRequest postLikeRequest, Long userId) {
-        Post post = postService.getPostById(postLikeRequest.postId());
-        User user = userService.getUserById(userId);
-        if(postLikeRepository.findByPostIdAndUserId(postLikeRequest.postId(), userId).isEmpty()){
-            postLikeRepository.save(new PostLike(post, user));
+        postService.getPostById(postLikeRequest.postId());
+        userService.getUserById(userId);
+        if (postLikeRepository.insertIfAbsent(postLikeRequest.postId(), userId) == 1) {
+            postService.incrementLikeCount(postLikeRequest.postId());
         }
     }
 
@@ -42,6 +39,8 @@ public class PostLikeService {
     public void unlikePost(Long postId, Long userId) {
         postService.getPostById(postId);
         userService.getUserById(userId);
-        postLikeRepository.deleteByPostIdAndUserId(postId, userId);
+        if (postLikeRepository.deleteByPostIdAndUserId(postId, userId) == 1) {
+            postService.decrementLikeCount(postId);
+        }
     }
 }
